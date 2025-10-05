@@ -1,0 +1,206 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Remittance Calculator — I give / I get</title>
+<style>
+  :root {
+    --bg:#ffffff; --card:#ffffff; --text:#111827; --muted:#6b7280; --accent:#2563eb; --border:#e5e7eb;
+  }
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;}
+  .wrap{max-width:900px;margin:32px auto;padding:0 16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:0 8px 24px rgba(0,0,0,.05)}
+  h1{font-size:22px;margin:0 0 8px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+  .col{flex:1 1 260px;min-width:260px}
+  label{display:block;font-size:12px;letter-spacing:.02em;color:var(--muted);margin:2px 0 6px}
+  input,select{
+    width:100%;box-sizing:border-box;background:#fff;border:1px solid var(--border);color:var(--text);
+    padding:12px 12px;border-radius:10px;font-size:16px;outline:none;transition:border-color .2s, box-shadow .2s;
+  }
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+  .toggle{display:flex;gap:8px;align-items:center;margin:8px 0 16px}
+  .toggle button{
+    flex:1;background:#fff;border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;
+    font-size:15px;transition:all .2s;
+  }
+  .toggle button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+  .meta{font-size:13px;color:var(--muted);margin-top:8px}
+  .rate{font-feature-settings:"tnum";font-variant-numeric:tabular-nums}
+  .pill{display:inline-block;border:1px solid var(--border);padding:4px 8px;border-radius:999px;font-size:12px;margin-left:6px;color:var(--muted)}
+  .footer{font-size:12px;color:var(--muted);margin-top:16px}
+  .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;background:#f3f4f6;border:1px solid #e5e7eb;border-bottom-width:2px;border-radius:6px;padding:0 6px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Remittance Calculator <span class="pill">Mid‑market via exchangerate.host</span></h1>
+      <p class="sub">Switch between modes, pick currencies (AMD, GEL, AED, SAR, QAR, EUR, INR, CNY, DZD), and optionally add a markup % for your margin.</p>
+
+      <div class="toggle" role="tablist" aria-label="Mode">
+        <button id="modeGive" class="active" aria-pressed="true">I give → I get</button>
+        <button id="modeGet" aria-pressed="false">I get ← I give</button>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label for="fromAmt"><span id="fromLabel">I give</span></label>
+          <input id="fromAmt" type="number" min="0" step="0.01" placeholder="Enter amount" value="1000" />
+        </div>
+        <div class="col">
+          <label for="fromCur">From currency</label>
+          <select id="fromCur">
+            <option>AMD</option>
+            <option>GEL</option>
+            <option>AED</option>
+            <option>SAR</option>
+            <option>QAR</option>
+            <option>EUR</option>
+            <option selected>INR</option>
+            <option>CNY</option>
+            <option>DZD</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label for="toAmt"><span id="toLabel">I get</span></label>
+          <input id="toAmt" type="number" min="0" step="0.01" placeholder="Calculated…" />
+        </div>
+        <div class="col">
+          <label for="toCur">To currency</label>
+          <select id="toCur">
+            <option>AMD</option>
+            <option>GEL</option>
+            <option>AED</option>
+            <option>SAR</option>
+            <option>QAR</option>
+            <option>EUR</option>
+            <option selected>INR</option>
+            <option>CNY</option>
+            <option>DZD</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col">
+          <label for="markup">Optional markup / fee (%) <span style="color:#9ca3af">(e.g., enter 3 for 3% margin)</span></label>
+          <input id="markup" type="number" step="0.1" value="0" />
+        </div>
+      </div>
+
+      <div class="meta rate" id="rateLine">Rate: —</div>
+      <div class="meta" id="updated">—</div>
+
+      <div class="footer">
+        <strong>WordPress tip:</strong> Create a page → Add block <span class="kbd">Custom HTML</span> → paste this entire file’s code → Update. <br/>
+        Or upload the file to your hosting and embed with: <span class="kbd">&lt;iframe src="/path/remit.html" style="width:100%;height:560px;border:0;border-radius:12px;"&gt;&lt;/iframe&gt;</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const fromAmt = document.getElementById('fromAmt');
+  const toAmt   = document.getElementById('toAmt');
+  const fromCur = document.getElementById('fromCur');
+  const toCur   = document.getElementById('toCur');
+  const rateLine= document.getElementById('rateLine');
+  const updated = document.getElementById('updated');
+  const markup  = document.getElementById('markup');
+  const modeGive= document.getElementById('modeGive');
+  const modeGet = document.getElementById('modeGet');
+
+  let mode = 'give'; // 'give' = input fromAmt; 'get' = input toAmt
+  toAmt.readOnly = true;
+
+  function fmt(n, max=4){
+    try{
+      return new Intl.NumberFormat(undefined,{maximumFractionDigits:max}).format(n);
+    }catch(_){ return Number(n).toFixed(max); }
+  }
+
+  function setMode(m){
+    mode = m;
+    if(m==='give'){
+      modeGive.classList.add('active'); modeGive.setAttribute('aria-pressed','true');
+      modeGet.classList.remove('active'); modeGet.setAttribute('aria-pressed','false');
+      fromAmt.readOnly = false; toAmt.readOnly = true;
+      document.getElementById('fromLabel').textContent = 'I give';
+      document.getElementById('toLabel').textContent   = 'I get';
+      compute(true);
+    }else{
+      modeGive.classList.remove('active'); modeGive.setAttribute('aria-pressed','false');
+      modeGet.classList.add('active'); modeGet.setAttribute('aria-pressed','true');
+      fromAmt.readOnly = true; toAmt.readOnly = false;
+      document.getElementById('fromLabel').textContent = 'I give (calculated)';
+      document.getElementById('toLabel').textContent   = 'I get (enter amount)';
+      compute(true);
+    }
+  }
+
+  async function fetchRate(base, quote){
+    if(base === quote) return 1;
+    const url = `https://api.exchangerate.host/convert?from=${encodeURIComponent(base)}&to=${encodeURIComponent(quote)}`;
+    const res = await fetch(url, {cache:'no-store'});
+    if(!res.ok) throw new Error('Rate fetch failed');
+    const j = await res.json();
+    return j && typeof j.result === 'number' ? j.result : 0;
+  }
+
+  let lastKey = '', lastRate = 0;
+
+  async function compute(forceFetch=false){
+    const base  = fromCur.value.trim();
+    const quote = toCur.value.trim();
+    const key   = base + '→' + quote;
+
+    try{
+      if(forceFetch || key !== lastKey){
+        rateLine.textContent = 'Rate: fetching…';
+        lastRate = await fetchRate(base, quote);
+        lastKey  = key;
+        updated.textContent = 'Updated: ' + new Date().toLocaleString();
+      }
+
+      const m = parseFloat(markup.value || '0') / 100;
+      const rate = lastRate; // quote per base
+
+      if(mode === 'give'){
+        const amt = parseFloat(fromAmt.value || '0');
+        const raw = amt * rate;
+        const out = raw * (1 - m);
+        toAmt.value = isFinite(out) ? fmt(out, 4) : '';
+      }else{
+        const want = parseFloat(toAmt.value || '0');
+        const baseNeed = (want / (1 - m)) / rate;
+        fromAmt.value = isFinite(baseNeed) ? fmt(baseNeed, 4) : '';
+      }
+
+      rateLine.textContent = `Rate: 1 ${base} = ${fmt(rate, 6)} ${quote} (mid‑market)`;
+    }catch(e){
+      rateLine.textContent = 'Rate: error — check internet or CORS policy';
+      console.error(e);
+    }
+  }
+
+  // Events
+  for(const el of [fromAmt, toAmt, fromCur, toCur, markup]){
+    el.addEventListener('input', ()=>compute());
+    el.addEventListener('change', ()=>compute(true));
+  }
+  modeGive.addEventListener('click', ()=>setMode('give'));
+  modeGet .addEventListener('click', ()=>setMode('get'));
+
+  // Initial compute
+  compute(true);
+})();
+</script>
+</body>
+</html>
